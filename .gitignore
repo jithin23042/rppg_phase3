@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+venv/
+
+# Model checkpoints
+checkpoints/
+
+# Generated outputs
+outputs/
+
+# Runtime files
+runtime/
+
+# Dataset/video files and ground truth
+data/raw/*/vid.avi
+data/raw/*/*.mp4
+data/raw/*/*.mov
+data/raw/*/ground_truth.txt
+
+# IDE
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
