@@ -36,8 +36,8 @@ UPLOAD_DIR = RUNTIME_DIR / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".avi", ".mp4", ".mov", ".mkv", ".webm"}
-MAX_FILE_SIZE = 500 * 1024 * 1024  # 500 MB
-
+# MAX_FILE_SIZE = 500 * 1024 * 1024  # 500 MB
+MAX_FILE_SIZE = 3 * 1024 * 1024 * 1024  # 3 GB
 # ---------------------------------------------------------------------------
 # App & Manager
 # ---------------------------------------------------------------------------
@@ -50,9 +50,12 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 

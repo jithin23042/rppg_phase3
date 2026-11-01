@@ -9,11 +9,45 @@ import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
 
-from web.backend.app import app
+from web.backend.app import app, manager
 from web.backend.job_manager import JobManager, JobStatus
 
 client = TestClient(app)
 PROJECT_ROOT = Path(__file__).parent.parent.resolve()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["http://localhost:3000", "http://127.0.0.1:3000"],
+)
+def test_upload_cors_preflight_and_post(origin):
+    preflight = client.options(
+        "/api/upload",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == origin
+    allowed_methods = preflight.headers["access-control-allow-methods"]
+    assert "POST" in allowed_methods
+    assert "OPTIONS" in allowed_methods
+    assert "content-type" in preflight.headers["access-control-allow-headers"].lower()
+
+    response = client.post(
+        "/api/upload",
+        headers={"Origin": origin},
+        files={"file": ("sample.avi", b"video data", "video/x-msvideo")},
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+
+    job = manager.get_job(response.json()["job_id"])
+    assert job is not None
+    Path(job.video_path).unlink(missing_ok=True)
+    Path(job.output_dir).rmdir()
 
 
 def test_health_endpoint():
