@@ -16,7 +16,7 @@ import {
 interface ExplainabilityPanelProps {
   explainability?: ExplainabilityInfo;
   attentionInfo?: AttentionInfo;
-  frequencyAnalysis?: FrequencyAnalysis;
+  frequencyAnalysis?: FrequencyAnalysis | null;
   estimatedBpm?: number;
   neuralBpm?: number;
   spectralBpm?: number;
@@ -365,4 +365,3 @@ export const ExplainabilityPanel: React.FC<ExplainabilityPanelProps> = ({
     </div>
   );
 };
-

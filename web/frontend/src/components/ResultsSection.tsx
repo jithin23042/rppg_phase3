@@ -87,20 +87,14 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
   const neuralBpm = result.neural?.bpm ?? result.neural_bpm ?? result.estimated_bpm;
   const spectralBpm = result.spectral?.bpm ?? result.spectral_bpm ?? result.frequency_analysis?.dominant_frequency_bpm ?? 0;
   
-  // Selected BPM from backend selection policy
-  const selectedBpm = result.selected?.bpm !== undefined
-    ? result.selected.bpm
-    : (result.selected_bpm !== undefined
-      ? result.selected_bpm
-      : (isCollapsed ? spectralBpm : neuralBpm));
-  const selectedEstimator = result.selected?.estimator || result.selected_estimator || (isCollapsed ? 'spectral' : 'neural');
+  // FFT remains diagnostic; the final estimate always comes from neural regression.
+  const selectedBpm = neuralBpm;
+  const selectedEstimator = 'neural';
   const selectedSpectralMethod = (result.spectral?.method || result.method_comparison?.selected_method || 'pos').toUpperCase();
 
-  const selectionRationale = result.selected?.rationale || result.selection_rationale || (
-    isCollapsed
-      ? 'Neural model predictions are near-constant across windows. Optical spectral estimation selected.'
-      : 'Deep learning neural regression selected.'
-  );
+  const selectionRationale = isCollapsed
+    ? 'Final BPM is from neural regression. The model output is flagged as unreliable; FFT is shown for comparison only.'
+    : 'Final BPM is from neural regression. FFT is shown for comparison only.';
 
   const neuralModelStatus = result.neural?.status || result.neural_model_status || (isCollapsed ? 'unreliable' : 'healthy');
   const spectralQualityStatus = result.spectral?.status || result.spectral_quality_status || result.quality_assessment?.overall_quality?.toLowerCase() || 'optimal';
@@ -273,8 +267,6 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
         <div className={`md:col-span-5 bg-gradient-to-br from-navy-900 via-navy-900 to-navy-850 border ${
           selectedBpm === null
             ? 'border-rose-500/50 shadow-rose-950/40'
-            : selectedEstimator === 'spectral'
-            ? 'border-cyan-500/50 shadow-cyan-950/40'
             : 'border-blue-500/40 shadow-blue-950/30'
         } rounded-2xl p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden shadow-lg`}>
           <div className="absolute -right-12 -bottom-12 w-48 h-48 bg-cyan-500/10 rounded-full blur-2xl pointer-events-none" />
@@ -292,7 +284,7 @@ export const ResultsSection: React.FC<ResultsSectionProps> = ({
               }`}>
                 {selectedBpm === null
                   ? 'Estimate Unavailable'
-                  : `Selected: ${selectedEstimator === 'spectral' ? `Optical (${selectedSpectralMethod.toUpperCase()})` : 'Neural'}`}
+                  : 'Selected: Neural'}
               </span>
             </div>
 

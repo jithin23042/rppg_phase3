@@ -58,8 +58,9 @@ GT_PATH = PROJECT_ROOT / "data" / "raw" / "subject1" / "ground_truth.txt"
 
 
 def _detect_ground_truth(video_path: Path) -> Optional[Path]:
-    """Check if a ground truth file exists alongside the video."""
+    """Find a per-upload ground truth file or a dataset sidecar."""
     gt_candidates = [
+        video_path.with_name(f"{video_path.name}.ground_truth.txt"),
         video_path.parent / "ground_truth.txt",
         video_path.parent / "gt.txt",
     ]
@@ -67,6 +68,90 @@ def _detect_ground_truth(video_path: Path) -> Optional[Path]:
         if p.exists() and p.stat().st_size > 0:
             return p
     return None
+
+
+def _calculate_frequency_analysis(
+    signal_segments: list[np.ndarray],
+    sampling_rate: float,
+    model_bpm: float,
+) -> Optional[dict]:
+    """Calculate a normalized FFT spectrum and cardiac-band peak metrics."""
+    nonempty_segments = [
+        np.asarray(segment, dtype=np.float64).reshape(-1)
+        for segment in signal_segments
+        if np.asarray(segment).size > 0
+    ]
+    if sampling_rate <= 0 or not nonempty_segments:
+        return None
+
+    signal = np.concatenate(nonempty_segments)
+    if signal.size < 2 or not np.isfinite(signal).all():
+        return None
+
+    frequencies = np.fft.rfftfreq(signal.size, d=1.0 / sampling_rate)
+    cardiac_min_hz, cardiac_max_hz = 0.7, 3.0
+    cardiac_indices = np.flatnonzero(
+        (frequencies >= cardiac_min_hz) & (frequencies <= cardiac_max_hz)
+    )
+    if cardiac_indices.size == 0:
+        return None
+
+    sample_positions = np.arange(signal.size, dtype=np.float64)
+    detrended_signal = signal - np.polyval(
+        np.polyfit(sample_positions, signal, deg=1), sample_positions
+    )
+    window = np.hanning(signal.size)
+    spectrum = np.fft.rfft(detrended_signal * window)
+    power = np.square(np.abs(spectrum))
+    if not np.isfinite(power).all() or float(power.max()) <= 0:
+        return None
+
+    dominant_index = int(cardiac_indices[np.argmax(power[cardiac_indices])])
+    dominant_frequency_hz = float(frequencies[dominant_index])
+    dominant_frequency_bpm = dominant_frequency_hz * 60.0
+
+    noise_indices = cardiac_indices[np.abs(cardiac_indices - dominant_index) > 1]
+    noise_power = float(np.mean(power[noise_indices])) if noise_indices.size else 0.0
+    snr_db = (
+        float(10.0 * np.log10(power[dominant_index] / noise_power))
+        if noise_power > 0
+        else 0.0
+    )
+
+    secondary_indices = cardiac_indices[
+        np.abs(cardiac_indices - dominant_index) > 1
+    ]
+    secondary_index = (
+        int(secondary_indices[np.argmax(power[secondary_indices])])
+        if secondary_indices.size
+        else None
+    )
+    secondary_peak_bpm = (
+        float(frequencies[secondary_index] * 60.0)
+        if secondary_index is not None
+        else None
+    )
+    has_ambiguous_peaks = bool(
+        secondary_index is not None
+        and power[secondary_index] >= 0.7 * power[dominant_index]
+    )
+
+    chart_indices = np.flatnonzero(frequencies <= 4.0)
+    max_chart_power = float(power[chart_indices].max())
+    normalized_power = power[chart_indices] / max_chart_power
+
+    return {
+        "frequencies_hz": [float(value) for value in frequencies[chart_indices]],
+        "power_spectrum": [float(value) for value in normalized_power],
+        "dominant_frequency_hz": dominant_frequency_hz,
+        "dominant_frequency_bpm": dominant_frequency_bpm,
+        "snr_db": snr_db,
+        "cardiac_band_hz": [cardiac_min_hz, cardiac_max_hz],
+        "cardiac_band_bpm": [cardiac_min_hz * 60.0, cardiac_max_hz * 60.0],
+        "has_ambiguous_peaks": has_ambiguous_peaks,
+        "secondary_peak_bpm": secondary_peak_bpm,
+        "model_spectral_diff_bpm": abs(model_bpm - dominant_frequency_bpm),
+    }
 
 
 def run_pipeline(job_id: str, manager: JobManager) -> None:
@@ -469,7 +554,7 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                     "gt_format": fmt,
                 }
                 manager.add_log(job_id, f"Ground truth loaded: MAE={mae:.2f}, RMSE={rmse:.2f}")
-            except Exception as e:
+            except (OSError, ValueError) as e:
                 manager.add_log(job_id, f"Ground truth parsing failed: {e}", level="warning")
 
         # --- Generate prediction chart ---
@@ -494,9 +579,31 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
             if wav_path.exists():
                 wavelet_signals.append(np.load(str(wav_path)).tolist())
 
+        frequency_analysis = _calculate_frequency_analysis(
+            [np.asarray(signal) for signal in wavelet_signals],
+            sampling_rate=fps,
+            model_bpm=avg_bpm,
+        )
+        if frequency_analysis is None:
+            manager.add_log(
+                job_id,
+                "FFT analysis unavailable: no valid signal samples in the cardiac band",
+                level="warning",
+            )
+
         # --- Build result ---
         result = {
             "estimated_bpm": round(avg_bpm, 2),
+            "neural_bpm": round(avg_bpm, 2),
+            "selected_bpm": round(avg_bpm, 2),
+            "selected_estimator": "neural",
+            "selection_rationale": "Final BPM is reported from neural regression; FFT is diagnostic only.",
+            "spectral_bpm": (
+                round(frequency_analysis["dominant_frequency_bpm"], 2)
+                if frequency_analysis
+                else 0.0
+            ),
+            "frequency_analysis": frequency_analysis,
             "predictions_per_window": [round(p, 2) for p in predictions],
             "num_windows": len(predictions),
             "total_frames_processed": frame_idx,

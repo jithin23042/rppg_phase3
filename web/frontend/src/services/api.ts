@@ -50,12 +50,16 @@ export async function fetchHealth(): Promise<HealthResponse> {
 export async function uploadVideo(
   file: File,
   onProgress?: (info: UploadProgressInfo) => void,
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  groundTruthFile?: File
 ): Promise<UploadResponse> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const formData = new FormData();
     formData.append('file', file, file.name);
+    if (groundTruthFile) {
+      formData.append('ground_truth', groundTruthFile, groundTruthFile.name);
+    }
 
     xhr.open('POST', `${API_BASE_URL}/api/upload`);
     xhr.responseType = 'json';
@@ -356,4 +360,3 @@ export async function triggerCleanup(maxAgeHours: number = 24): Promise<CleanupR
 
   return response.json();
 }
-

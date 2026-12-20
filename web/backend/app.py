@@ -37,6 +37,7 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_EXTENSIONS = {".avi", ".mp4", ".mov", ".mkv", ".webm"}
 # MAX_FILE_SIZE = 500 * 1024 * 1024  # 500 MB
+MAX_GROUND_TRUTH_SIZE = 10 * 1024 * 1024  # 10 MB
 MAX_FILE_SIZE = 3 * 1024 * 1024 * 1024  # 3 GB
 # ---------------------------------------------------------------------------
 # App & Manager
@@ -83,7 +84,10 @@ async def health():
 # ---------------------------------------------------------------------------
 
 @app.post("/api/upload")
-async def upload_video(file: UploadFile = File(...)):
+async def upload_video(
+    file: UploadFile = File(...),
+    ground_truth: Optional[UploadFile] = File(None),
+):
     """Upload a video file and create a job for analysis."""
     if not file.filename:
         raise HTTPException(400, "No filename provided")
@@ -94,6 +98,19 @@ async def upload_video(file: UploadFile = File(...)):
             400,
             f"Unsupported file type: {ext}. Allowed: {', '.join(ALLOWED_EXTENSIONS)}",
         )
+
+    ground_truth_content = None
+    if ground_truth is not None:
+        if not ground_truth.filename:
+            raise HTTPException(400, "No ground-truth filename provided")
+        if Path(ground_truth.filename).suffix.lower() != ".txt":
+            raise HTTPException(400, "Ground-truth file must be a .txt file")
+
+        ground_truth_content = await ground_truth.read(MAX_GROUND_TRUTH_SIZE + 1)
+        if len(ground_truth_content) > MAX_GROUND_TRUTH_SIZE:
+            raise HTTPException(413, "Ground-truth file too large (max 10MB)")
+        if not ground_truth_content.strip():
+            raise HTTPException(400, "Ground-truth file is empty")
 
     # Generate unique filename
     unique_name = f"{uuid.uuid4().hex[:8]}_{file.filename}"
@@ -106,17 +123,26 @@ async def upload_video(file: UploadFile = File(...)):
             total_size += len(chunk)
             if total_size > MAX_FILE_SIZE:
                 upload_path.unlink(missing_ok=True)
-                raise HTTPException(413, "File too large (max 500MB)")
+                raise HTTPException(413, "File too large (max 3GB)")
             f.write(chunk)
+
+    if ground_truth_content is not None:
+        ground_truth_path = upload_path.with_name(
+            f"{upload_path.name}.ground_truth.txt"
+        )
+        ground_truth_path.write_bytes(ground_truth_content)
 
     # Create job
     job_id = manager.create_job(file.filename, str(upload_path))
     manager.add_log(job_id, f"Video uploaded: {file.filename} ({total_size / 1024 / 1024:.1f} MB)")
+    if ground_truth is not None:
+        manager.add_log(job_id, f"Ground truth uploaded: {ground_truth.filename}")
 
     return {
         "job_id": job_id,
         "filename": file.filename,
         "size_bytes": total_size,
+        "ground_truth_filename": ground_truth.filename if ground_truth else None,
     }
 
 

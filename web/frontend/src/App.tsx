@@ -61,7 +61,7 @@ export const App: React.FC = () => {
     setIsAnalyzing(false);
   };
 
-  const handleStartAnalysis = async (file: File) => {
+  const handleStartAnalysis = async (file: File, groundTruthFile?: File) => {
     setGlobalError(null);
     setIsAnalyzing(true);
     setJobStatus(null);
@@ -74,7 +74,7 @@ export const App: React.FC = () => {
     setUploadProgress({
       percent: 0,
       loadedBytes: 0,
-      totalBytes: file.size,
+      totalBytes: file.size + (groundTruthFile?.size ?? 0),
       speedBytesPerSec: 0,
       estimatedRemainingSec: 0,
       isComplete: false,
@@ -85,7 +85,8 @@ export const App: React.FC = () => {
       const uploadRes = await uploadVideo(
         file,
         (info) => setUploadProgress(info),
-        abortCtrl.signal
+        abortCtrl.signal,
+        groundTruthFile
       );
       const jobId = uploadRes.job_id;
 

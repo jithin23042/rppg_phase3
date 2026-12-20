@@ -14,7 +14,7 @@ import { FrequencyAnalysis } from '../types/api';
 import { Radio, AlertTriangle, CheckCircle, Info } from 'lucide-react';
 
 interface FrequencySpectrumChartProps {
-  frequencyAnalysis?: FrequencyAnalysis;
+  frequencyAnalysis?: FrequencyAnalysis | null;
   modelBpm?: number;
 }
 

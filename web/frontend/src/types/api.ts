@@ -14,6 +14,7 @@ export interface UploadResponse {
   job_id: string;
   filename: string;
   size_bytes: number;
+  ground_truth_filename?: string | null;
 }
 
 export interface UploadProgressInfo {
@@ -282,7 +283,7 @@ export interface PipelineResult {
   signal_data: SignalData;
   attention_weights: number[][];
   attention_info?: AttentionInfo;
-  frequency_analysis?: FrequencyAnalysis;
+  frequency_analysis?: FrequencyAnalysis | null;
   quality_assessment?: QualityAssessment;
   intermediate_artifacts?: IntermediateArtifacts;
   explainability?: ExplainabilityInfo;

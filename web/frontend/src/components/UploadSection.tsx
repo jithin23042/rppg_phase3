@@ -1,20 +1,24 @@
 import React, { useState, useRef, useId } from 'react';
-import { Upload, Video, FileVideo, AlertCircle, X, ArrowRight, ShieldCheck, Film } from 'lucide-react';
+import { Upload, Video, FileVideo, AlertCircle, X, ArrowRight, ShieldCheck, Film, FileText } from 'lucide-react';
 
 interface UploadSectionProps {
-  onStartAnalysis: (file: File) => void;
+  onStartAnalysis: (file: File, groundTruthFile?: File) => void;
   disabled?: boolean;
 }
 
 const ALLOWED_EXTENSIONS = ['.avi', '.mp4', '.mov', '.mkv', '.webm'];
 const MAX_FILE_SIZE_BYTES = 3 * 1024 * 1024 * 1024; // 3 GB (3072 MB)
+const MAX_GROUND_TRUTH_SIZE_BYTES = 10 * 1024 * 1024;
 
 export const UploadSection: React.FC<UploadSectionProps> = ({ onStartAnalysis, disabled }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [groundTruthFile, setGroundTruthFile] = useState<File | null>(null);
+  const [groundTruthError, setGroundTruthError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const groundTruthInputRef = useRef<HTMLInputElement>(null);
   const fileInputId = useId();
 
   const validateAndSetFile = (file: File) => {
@@ -92,15 +96,37 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onStartAnalysis, d
 
   const handleReset = () => {
     setSelectedFile(null);
+    setGroundTruthFile(null);
+    setGroundTruthError(null);
     setError(null);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
+    if (groundTruthInputRef.current) groundTruthInputRef.current.value = '';
   };
 
   const handleSubmit = () => {
     if (!selectedFile || disabled) return;
-    onStartAnalysis(selectedFile);
+    onStartAnalysis(selectedFile, groundTruthFile ?? undefined);
+  };
+
+  const handleGroundTruthChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith('.txt')) {
+      setGroundTruthFile(null);
+      setGroundTruthError('Ground-truth file must be a .txt file.');
+    } else if (file.size === 0) {
+      setGroundTruthFile(null);
+      setGroundTruthError('Ground-truth file is empty.');
+    } else if (file.size > MAX_GROUND_TRUTH_SIZE_BYTES) {
+      setGroundTruthFile(null);
+      setGroundTruthError('Ground-truth file exceeds the 10 MB limit.');
+    } else {
+      setGroundTruthFile(file);
+      setGroundTruthError(null);
+    }
   };
 
   const formatFileSize = (bytes: number): string => {
@@ -226,6 +252,44 @@ export const UploadSection: React.FC<UploadSectionProps> = ({ onStartAnalysis, d
                 </span>
               </div>
             )}
+
+            <div className="p-4 rounded-xl bg-navy-950/50 border border-navy-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold text-slate-200 flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-cyan-400" />
+                    Ground-truth file <span className="text-slate-500 font-normal">(optional)</span>
+                  </p>
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Add the matching UBFC ground_truth.txt to show expected BPM and error metrics.
+                  </p>
+                </div>
+                <input
+                  ref={groundTruthInputRef}
+                  type="file"
+                  accept=".txt,text/plain"
+                  onChange={handleGroundTruthChange}
+                  disabled={disabled}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => groundTruthInputRef.current?.click()}
+                  disabled={disabled}
+                  className="px-3 py-2 rounded-lg border border-navy-750 text-xs font-medium text-cyan-300 hover:bg-navy-800 transition-colors disabled:opacity-50"
+                >
+                  {groundTruthFile ? 'Change .txt file' : 'Choose .txt file'}
+                </button>
+              </div>
+              {groundTruthFile && (
+                <p className="mt-2 text-[11px] text-emerald-300 font-mono">
+                  Selected: {groundTruthFile.name} ({formatFileSize(groundTruthFile.size)})
+                </p>
+              )}
+              {groundTruthError && (
+                <p className="mt-2 text-[11px] text-rose-300">{groundTruthError}</p>
+              )}
+            </div>
 
             {/* Action buttons */}
             <div className="flex items-center justify-end gap-3 pt-2">
