@@ -45,6 +45,7 @@ def test_upload_accepts_matching_ground_truth_file():
     finally:
         video_path.unlink(missing_ok=True)
         ground_truth_path.unlink(missing_ok=True)
+        (Path(job.output_dir) / "state.json").unlink(missing_ok=True)
         Path(job.output_dir).rmdir()
 
 
@@ -97,6 +98,7 @@ def test_upload_cors_preflight_and_post(origin):
     job = manager.get_job(response.json()["job_id"])
     assert job is not None
     Path(job.video_path).unlink(missing_ok=True)
+    (Path(job.output_dir) / "state.json").unlink(missing_ok=True)
     Path(job.output_dir).rmdir()
 
 
@@ -145,3 +147,21 @@ def test_result_not_found():
     """Verify GET /api/result with invalid job_id returns 404."""
     res = client.get("/api/result/non_existent_job_123")
     assert res.status_code == 404
+
+
+def test_job_manager_recovers_completed_job_from_disk(tmp_path):
+    job_dir = tmp_path / "jobs" / "job_20261220_recovered"
+    evaluation_dir = job_dir / "evaluation"
+    evaluation_dir.mkdir(parents=True)
+    (evaluation_dir / "prediction_results.csv").write_text(
+        "Window,Prediction\n1,72.4825\n2,72.4811\n",
+        encoding="utf-8",
+    )
+
+    recovered_manager = JobManager(tmp_path)
+    job = recovered_manager.get_job("job_20261220_recovered")
+
+    assert job is not None
+    assert job.status == JobStatus.COMPLETED
+    assert job.result["estimated_bpm"] == 72.48
+    assert job.result["num_windows"] == 2

@@ -237,6 +237,7 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
             raise RuntimeError(f"Cannot open video: {video_path}")
 
         frame_idx = 0
+        pipeline_stage_num = 2
         faces_detected = 0
         faces_failed = 0
         stmaps_generated = []
@@ -327,6 +328,17 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                     emitted = stmap_gen.add_frame(frame_idx, roi_result.mean_bgr, valid=True)
                     if emitted is not None:
                         stmap_yuv, meta = emitted
+                        pipeline_stage_num = 3
+                        manager.update_stage(
+                            job_id, pipeline_stage_num, STAGE_NAMES[pipeline_stage_num - 1],
+                            progress=46,
+                            frames_processed=frame_idx + 1,
+                            total_frames=total_frames,
+                        )
+                        manager.add_log(
+                            job_id,
+                            f"STMap generation started: window {meta.stmap_index}",
+                        )
                         npy_name = f"upload_stmap_{meta.stmap_index:03d}.npy"
                         npy_path = dirs["stmaps"] / npy_name
                         np.save(str(npy_path), stmap_yuv)
@@ -349,8 +361,12 @@ def run_pipeline(job_id: str, manager: JobManager) -> None:
                     if frame_idx % 50 == 0 or frame_idx == total_frames:
                         pct = int(5 + (frame_idx / max(total_frames, 1)) * 40)
                         manager.update_stage(
-                            job_id, stage_num, STAGE_NAMES[stage_num - 1],
-                            progress=min(pct, 45),
+                            job_id, pipeline_stage_num, STAGE_NAMES[pipeline_stage_num - 1],
+                            progress=(
+                                min(pct, 45)
+                                if pipeline_stage_num == 2
+                                else min(pct, 48)
+                            ),
                             frames_processed=frame_idx,
                             total_frames=total_frames,
                         )

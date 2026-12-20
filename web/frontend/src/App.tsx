@@ -111,12 +111,29 @@ export const App: React.FC = () => {
           // When job completes, fetch the full final result
           if (updatedStatus.status === 'completed') {
             setIsAnalyzing(false);
-            try {
-              const fullResult = await fetchResult(jobId);
-              setResultData(fullResult);
-            } catch (err) {
-              console.error('Failed to load final results:', err);
-              setGlobalError(err instanceof Error ? err.message : 'Failed to retrieve results payload');
+            let lastError: unknown = null;
+            for (let attempt = 0; attempt < 8; attempt += 1) {
+              try {
+                const fullResult = await fetchResult(jobId);
+                setResultData(fullResult);
+                setGlobalError(null);
+                lastError = null;
+                break;
+              } catch (err) {
+                lastError = err;
+                if (err instanceof Error && 'status' in err && (err as { status?: number }).status !== 404) {
+                  break;
+                }
+                await new Promise((resolve) => window.setTimeout(resolve, 500));
+              }
+            }
+            if (lastError) {
+              console.error('Failed to load final results:', lastError);
+              setGlobalError(
+                lastError instanceof Error
+                  ? lastError.message
+                  : 'Failed to retrieve results payload'
+              );
             }
           } else if (updatedStatus.status === 'failed') {
             setIsAnalyzing(false);
